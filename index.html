@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AR Experience</title>
+<style>html,body{margin:0;height:100%;background:#000;font-family:system-ui,sans-serif}#c{position:fixed;inset:0}#ui{position:fixed;inset:0;display:grid;place-items:center;z-index:9;color:#fff;text-align:center;padding:20px}#ui button{font:700 18px system-ui;padding:14px 28px;border-radius:12px;border:0;background:#3fb3f2;color:#06121c}#st{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;background:rgba(0,0,0,.5);z-index:9}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","mindar-image-three":"https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"}}</script>
+</head><body>
+<div id="c"></div>
+<div id="ui"><div><p>Point your camera at the picture.</p><button id="start">Start AR</button></div></div>
+<div id="st">Tap Start AR</div>
+<script type="application/json" id="cfg">{"items":[{"type":"image","file":"assets/1-Gemini_Generated_Image_a9jdb6a9jdb6a9jd.jpeg","s":5.45,"x":3.3,"y":0,"z":0.01,"rx":0,"ry":0}]}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MindARThree} from 'mindar-image-three';
+const C=JSON.parse(document.getElementById('cfg').textContent),st=document.getElementById('st');
+const plane=(t,w,h)=>{t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(1,h/w),new THREE.MeshBasicMaterial({map:t,transparent:true,side:THREE.DoubleSide}));};
+document.getElementById('start').onclick=async()=>{
+ document.getElementById('ui').remove();st.textContent='Starting camera...';
+ const media=C.items.filter(i=>i.type==='video'||i.type==='audio').map(i=>{const m=document.createElement(i.type);m.src=i.file;m.loop=true;m.playsInline=true;m.setAttribute('playsinline','');m.play().then(()=>m.pause()).catch(()=>{});i.el=m;return m;});
+ try{
+  const mind=new MindARThree({container:document.getElementById('c'),imageTargetSrc:'targets.mind',uiScanning:'no',uiLoading:'no'});
+  const {renderer,scene,camera}=mind;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x445566,2.2));const dl=new THREE.DirectionalLight(0xffffff,1.6);dl.position.set(1,2,3);scene.add(dl);
+  const a=mind.addAnchor(0),mixers=[];
+  for(const it of C.items){
+   if(it.type==='audio')continue;let o;
+   if(it.type==='model'){const g=await new GLTFLoader().loadAsync(it.file);const m=g.scene;const b=new THREE.Box3().setFromObject(m),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());const k=0.6/Math.max(sz.x,sz.y,sz.z,1e-6);m.scale.setScalar(k);m.position.set(-c.x*k,-b.min.y*k,-c.z*k);o=new THREE.Group();o.add(m);if(g.animations.length){const mx=new THREE.AnimationMixer(m);g.animations.forEach(x=>mx.clipAction(x).play());mixers.push(mx);}}
+   else if(it.type==='video'){const v=it.el;if(!v.videoWidth)await new Promise(r=>{v.onloadedmetadata=r;});o=plane(new THREE.VideoTexture(v),v.videoWidth,v.videoHeight);}
+   else{const t=await new THREE.TextureLoader().loadAsync(it.file);o=plane(t,t.image.width,t.image.height);}
+   o.scale.multiplyScalar(it.s);o.position.set(it.x,it.y,it.z);o.rotation.set(THREE.MathUtils.degToRad(it.rx),THREE.MathUtils.degToRad(it.ry),0);a.group.add(o);
+  }
+  a.onTargetFound=()=>{st.textContent='Picture found';media.forEach(m=>m.play().catch(()=>{}));};
+  a.onTargetLost=()=>{st.textContent='Point the camera at the picture';media.forEach(m=>m.pause());};
+  await mind.start();st.textContent='Point the camera at the picture';
+  const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{const d=clock.getDelta();mixers.forEach(m=>m.update(d));renderer.render(scene,camera);});
+ }catch(e){console.error(e);st.textContent='Camera could not start. Open this page over HTTPS and allow camera access.';}
+};
+</script>
+</body></html>
